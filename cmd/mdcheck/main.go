@@ -34,6 +34,7 @@ import (
 
 	ibgo "github.com/kevinzhao-dev/go-ib-async"
 	"github.com/kevinzhao-dev/go-ib-async/contract"
+	"github.com/kevinzhao-dev/go-ib-async/internal/usequity"
 	"github.com/kevinzhao-dev/go-ib-async/market"
 )
 
@@ -470,29 +471,43 @@ func num(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-func nyTime(t time.Time) time.Time {
-	if loc, err := time.LoadLocation("America/New_York"); err == nil {
-		return t.In(loc)
-	}
-	return t.UTC()
-}
+func nyTime(t time.Time) time.Time { return t.In(usequity.NewYork()) }
 
-// usSession names the US equity session at t (regular weekday schedule).
+// usSession names the US equity session at t (weekday schedule; holidays
+// and half days are not considered). IBKR moved to the exchanges' 23x5
+// schedule when it retired the OVERNIGHT exchange on 2026-12-06: the week
+// opens Sunday 21:00 ET, outside-RTH trading runs 21:00 ET the evening
+// before through 20:00 ET, and IBKR's own EARLY venue fills the exchanges'
+// 20:00-21:00 ET pause.
 func usSession(t time.Time) string {
 	ny := nyTime(t)
+	m := ny.Hour()*60 + ny.Minute()
 	if wd := ny.Weekday(); wd == time.Saturday || wd == time.Sunday && ny.Hour() < 20 || wd == time.Friday && ny.Hour() >= 20 {
 		return "weekend"
 	}
-	m := ny.Hour()*60 + ny.Minute()
+	if t.Before(usequity.OvernightRetired) {
+		switch {
+		case m >= 4*60 && m < 9*60+30:
+			return "pre-market"
+		case m >= 9*60+30 && m < 16*60:
+			return "regular session"
+		case m >= 16*60 && m < 20*60:
+			return "after hours"
+		default:
+			return "overnight session"
+		}
+	}
 	switch {
-	case m >= 4*60 && m < 9*60+30:
+	case m >= 20*60 && m < 21*60:
+		return "EARLY session (exchanges paused)"
+	case m >= 21*60 || m < 4*60:
+		return "overnight session (outside RTH)"
+	case m < 9*60+30:
 		return "pre-market"
-	case m >= 9*60+30 && m < 16*60:
+	case m < 16*60:
 		return "regular session"
-	case m >= 16*60 && m < 20*60:
-		return "after hours"
 	default:
-		return "overnight session"
+		return "after hours"
 	}
 }
 

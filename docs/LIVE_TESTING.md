@@ -69,3 +69,29 @@ orders and must be run by you before trading live:
 ```bash
 IB_E2E_TRADING=1 go test -tags=integration -v -run TestIntegrationTrading .
 ```
+
+### 23x5 checks (after 2026-12-06)
+
+IBKR's 23x5 change is documented for API clients, but this client speaks
+protocol v178, so some of it can only be confirmed on a paper account. Check
+these by hand once the new schedule runs (the first overnight session opens
+Sunday 2026-12-06, 21:00 ET), and update
+[GUIDE.md](GUIDE.md#us-equity-23x5-sessions-from-2026-12-06) and the routing
+check (`sessions.go`) with what you find:
+
+1. **OVERNIGHT redirect.** `CheckSessionRouting` refuses OVERNIGHT, so send
+   one paper order from a scratch build that skips the check: does IBKR
+   move it to EARLY, which exchange does `openOrder` report, and is it
+   rejected outside 20:00-21:00 ET?
+2. **SMART + outsideRth overnight.** A small SMART LMT with `OutsideRTH`
+   at about 21:30 ET: does it work in the overnight session and fill?
+3. **EARLY.** A LMT on `Exchange: "EARLY"` between 20:00 and 21:00 ET, and
+   the same with `OutsideRTH` from another client: what does TWS answer?
+4. **Trade date.** For fills at about 20:30 and 21:30 ET: the execution
+   time in `execDetails`, and which day `ReqExecutions` with a time filter
+   and the account's daily P&L put them on (the risk manager books them to
+   the next trade date).
+5. **Trading hours.** `ReqContractDetails` for AAPL: the format of
+   `TradingHours` and `LiquidHours` now that sessions span calendar days.
+6. **Resting orders.** A GTC `OutsideRTH` order resting across 20:00 ET:
+   does it keep working into EARLY's hour or the overnight session?

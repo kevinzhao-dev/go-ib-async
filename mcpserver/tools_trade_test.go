@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,34 @@ func TestPreviewValidation(t *testing.T) {
 	}
 	if n := len(h.srv.previews.plans); n != 0 {
 		t.Fatalf("%d previews stored by failed validations", n)
+	}
+}
+
+// preview_order refuses the routings that PlaceOrder refuses under
+// ibgo.CheckSessionRouting, and says what outside_rth covers.
+func TestPreviewSessionRouting(t *testing.T) {
+	h := newHarness(t, harnessOpts{trading: true})
+	args := limitBuy(1, 150)
+	args["contract"] = map[string]any{"symbol": "AAPL", "exchange": "EARLY"}
+	args["outside_rth"] = true
+	h.fail("preview_order", args, "EARLY exchange must not set OutsideRTH")
+	if n := len(h.srv.previews.plans); n != 0 {
+		t.Fatalf("%d previews stored for a refused routing", n)
+	}
+	delete(args, "outside_rth")
+	pv := h.ok("preview_order", args)
+	if ex := get(t, pv, "contract", "exchange"); ex != "EARLY" {
+		t.Fatalf("contract exchange = %v", ex)
+	}
+
+	args = limitBuy(1, 150)
+	args["outside_rth"] = true
+	pv = h.ok("preview_order", args)
+	if w := strings.Join(toStrings(pv["warnings"]), "\n"); !strings.Contains(w, "overnight session") {
+		t.Fatalf("warnings = %q", w)
+	}
+	if w := toStrings(h.ok("preview_order", limitBuy(1, 150))["warnings"]); slices.ContainsFunc(w, func(s string) bool { return strings.HasPrefix(s, "outside_rth") }) {
+		t.Fatalf("outside_rth warning without outside_rth: %q", w)
 	}
 }
 

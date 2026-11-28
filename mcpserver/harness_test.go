@@ -130,6 +130,8 @@ func scriptGateway(gw *fakegw.Server) {
 			return [][]byte{detailsMsg(id, "NOID", "STK", 0, "NYSE"), fakegw.Msg(52, 1, id)}
 		case sym == "EMPTY":
 			return [][]byte{fakegw.Msg(52, 1, id)}
+		case len(req) > 10 && req[10] == "EARLY": // exchange
+			return [][]byte{detailsMsgOn(id, "AAPL", "STK", aaplConID, "NASDAQ", "", "EARLY"), fakegw.Msg(52, 1, id)}
 		}
 		return [][]byte{detailsMsg(id, "AAPL", "STK", aaplConID, "NASDAQ"), fakegw.Msg(52, 1, id)}
 	})
@@ -184,6 +186,11 @@ func detailsMsgExpiry(reqID, symbol, secType string, conID int64, primary, expir
 	if secType == "FUT" {
 		exch = "CME"
 	}
+	return detailsMsgOn(reqID, symbol, secType, conID, primary, expiry, exch)
+}
+
+// detailsMsgOn is a contractDetails message for the given exchange.
+func detailsMsgOn(reqID, symbol, secType string, conID int64, primary, expiry, exch string) []byte {
 	return fakegw.Msg(10, reqID, symbol, secType, expiry, 0.0, "", exch, "USD", symbol, "NMS", "NMS", conID, 0.01,
 		"", "ACTIVETIM,LMT,MKT", "SMART,"+primary, 1, 0, symbol+" INC", primary, "", "Technology", "Computers", "Computers",
 		"US/Eastern", "20231019:0930-20231019:1600", "20231019:0930-20231019:1600", "", 0,

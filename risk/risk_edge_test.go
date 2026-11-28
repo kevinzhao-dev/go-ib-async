@@ -107,6 +107,58 @@ func TestDailyLossResetsOnNewDay(t *testing.T) {
 	}
 }
 
+// The loss count follows the US equity trade date, not the host's calendar:
+// it rolls at 20:00 New York time and carries a weekend into Monday.
+func TestDailyLossFollowsUSTradeDate(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no zoneinfo:", err)
+	}
+	now := time.Date(2026, 12, 7, 19, 59, 0, 0, ny) // Monday
+	m := New(Limits{MaxDailyLoss: 100}, nil, WithClock(func() time.Time { return now }))
+	fill := func(id string, pnl float64) *order.Fill {
+		return &order.Fill{Execution: &order.Execution{ExecID: id}, CommissionReport: &order.CommissionReport{RealizedPNL: pnl}}
+	}
+	m.OnCommissionReport(nil, fill("a", -60))
+
+	now = time.Date(2026, 12, 7, 20, 0, 0, 0, ny) // Tuesday's trade date
+	if got := m.RealizedToday(); got != 0 {
+		t.Fatalf("after 20:00 ET realized = %g, want a new trade date", got)
+	}
+	m.OnCommissionReport(nil, fill("b", -60))
+	now = time.Date(2026, 12, 8, 15, 0, 0, 0, ny) // Tuesday afternoon: same trade date
+	m.OnCommissionReport(nil, fill("c", -50))
+	if h, why := m.Halted(); !h || !strings.Contains(why, RuleDailyLoss) {
+		t.Fatalf("Monday-evening and Tuesday losses share a trade date: halted=%v %q", h, why)
+	}
+
+	m.Resume()
+	now = time.Date(2026, 12, 11, 21, 0, 0, 0, ny) // Friday evening: Monday's trade date
+	m.OnCommissionReport(nil, fill("d", -60))
+	now = time.Date(2026, 12, 13, 21, 30, 0, 0, ny) // Sunday's overnight session
+	if got := m.RealizedToday(); got != -60 {
+		t.Fatalf("Friday evening and Sunday night share Monday's trade date: realized = %g", got)
+	}
+}
+
+func TestWithTradeDateOverridesTheKey(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("no zoneinfo:", err)
+	}
+	now := time.Date(2026, 12, 7, 19, 0, 0, 0, ny)
+	nyCalendar := func(t time.Time) string { return t.In(ny).Format("2006-01-02") }
+	m := New(Limits{MaxDailyLoss: 100}, nil, WithClock(func() time.Time { return now }), WithTradeDate(nyCalendar))
+	m.OnCommissionReport(nil, &order.Fill{Execution: &order.Execution{ExecID: "a"}, CommissionReport: &order.CommissionReport{RealizedPNL: -60}})
+	now = time.Date(2026, 12, 7, 23, 0, 0, 0, ny)
+	if got := m.RealizedToday(); got != -60 {
+		t.Fatalf("calendar key keeps the evening on the same day: realized = %g", got)
+	}
+	if New(Limits{}, nil, WithTradeDate(nil)).tradeDate == nil {
+		t.Fatal("WithTradeDate(nil) must keep the default")
+	}
+}
+
 func TestHaltReasonMentionsRule(t *testing.T) {
 	m := New(Limits{}, nil)
 	m.Halt("manual kill switch")

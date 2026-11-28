@@ -1480,9 +1480,10 @@ func (ib *IB) ReqHistoricalData(ctx context.Context, con *contract.Contract, end
 // tracks the order lifecycle. An order identifying another client's trade
 // returns ErrOrderIdentity before transmission.
 //
-// Before anything is sent, the installed risk manager (SetRiskManager) must
-// accept the order and the installed journal (SetJournal) must durably record
-// it; either failing aborts the order.
+// Before anything is sent, the order must pass CheckSessionRouting, the
+// installed risk manager (SetRiskManager) must accept it and the installed
+// journal (SetJournal) must durably record it; any of them failing aborts
+// the order.
 func (ib *IB) PlaceOrder(con *contract.Contract, ord *order.Order) (*order.Trade, error) {
 	if con == nil || ord == nil {
 		return nil, errors.New("ibgo: PlaceOrder needs a contract and an order")
@@ -1551,12 +1552,18 @@ func (ib *IB) assignOrderID(ord *order.Order) {
 }
 
 // placeOrderLocked implements PlaceOrder; placeMu must be held. A bracket
-// leg skips the risk check (PlaceBracketOrder checked the whole bracket) and
-// must still be a new order: an openOrder for its ID that arrived after that
-// check would otherwise make the leg an unchecked modification.
+// leg skips the routing and risk checks (PlaceBracketOrder checked the whole
+// bracket) and must still be a new order: an openOrder for its ID that
+// arrived after that check would otherwise make the leg an unchecked
+// modification.
 func (ib *IB) placeOrderLocked(con *contract.Contract, ord *order.Order, bracketLeg bool) (*order.Trade, error) {
 	if !ib.client.IsConnected() {
 		return nil, ErrNotConnected
+	}
+	if !bracketLeg {
+		if err := CheckSessionRouting(time.Now(), con, ord); err != nil {
+			return nil, err
+		}
 	}
 	clientID := ib.ClientID()
 	existing, err := ib.tradeForWrite(clientID, ord)
