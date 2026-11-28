@@ -95,8 +95,8 @@ positions on the initial subscription. [IBKR order cancellation](https://www.int
 The suite also checks a fill that wins a race with cancellation, 12 concurrent
 half-share orders competing for a 1.5-share limit, and a late snapshot tick
 arriving after cancellation while its contract still has a streaming ticker.
-See [trading scenarios](trading_scenarios_test.go), [risk cases](risk/risk_edge_test.go),
-and [journal replay cases](journal/journal_edge_test.go).
+See [order identity](orders_test.go), [brackets](brackets_test.go), [fills](fills_test.go),
+[risk cases](risk/risk_edge_test.go) and [journal replay cases](journal/journal_edge_test.go).
 
 ## Fixed in release testing (November 28, 2026)
 

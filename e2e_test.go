@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kevinzhao-dev/go-ib-async/contract"
 	"github.com/kevinzhao-dev/go-ib-async/internal/fakegw"
 	"github.com/kevinzhao-dev/go-ib-async/journal"
 	"github.com/kevinzhao-dev/go-ib-async/order"
@@ -28,61 +27,6 @@ var (
 	_ CommissionObserver = (*risk.Manager)(nil)
 	_ risk.StateSource   = (*IB)(nil)
 )
-
-const e2eClientID = 7
-
-func startFake(t *testing.T) *fakegw.Server {
-	t.Helper()
-	srv, err := fakegw.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(srv.Close)
-	return srv
-}
-
-func connectFake(t *testing.T, srv *fakegw.Server) *IB {
-	t.Helper()
-	ib := New()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := ib.Connect(ctx, "127.0.0.1", srv.Port(), e2eClientID); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(ib.Disconnect)
-	return ib
-}
-
-func aaplE2E() *contract.Contract {
-	c := contract.Stock("AAPL", "SMART", "USD")
-	c.ConID = 265598
-	c.LocalSymbol = "AAPL"
-	c.TradingClass = "NMS"
-	return c
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
-}
-
-func waitStatus(t *testing.T, tr *order.Trade, status string) {
-	t.Helper()
-	waitFor(t, "status "+status+" (have "+tr.Status()+")", func() bool { return tr.Status() == status })
-}
-
-func ctx5s(t *testing.T) context.Context {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	t.Cleanup(cancel)
-	return ctx
-}
 
 func TestE2ELimitOrderPartialFillsWithJournalAndRisk(t *testing.T) {
 	srv := startFake(t)

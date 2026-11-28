@@ -1,5 +1,8 @@
 package ibgo
 
+// Tests for snapshot.go: ReqTickerSnapshot, and snapshots that share a
+// contract's ticker with a stream.
+
 import (
 	"context"
 	"errors"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/kevinzhao-dev/go-ib-async/contract"
 	"github.com/kevinzhao-dev/go-ib-async/internal/fakegw"
+	"github.com/kevinzhao-dev/go-ib-async/protocol"
 )
 
 func TestReqTickerSnapshot(t *testing.T) {
@@ -116,23 +120,6 @@ func TestReqTickerSnapshotInvalid(t *testing.T) {
 	}
 }
 
-func TestReqMarketDataType(t *testing.T) {
-	srv := startFake(t)
-	ib := connectFake(t, srv)
-	for _, bad := range []int{0, 5} {
-		if err := ib.ReqMarketDataType(bad); err == nil {
-			t.Fatalf("type %d must be rejected", bad)
-		}
-	}
-	if err := ib.ReqMarketDataType(3); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "reqMarketDataType", func() bool { return srv.Received(59) == 1 })
-	if req := srv.LastRequest(59); len(req) != 3 || req[2] != "3" {
-		t.Fatalf("reqMarketDataType = %q", req)
-	}
-}
-
 // CancelMktData must cancel the stream, never a pending snapshot of the same
 // *Contract.
 func TestCancelMktDataSkipsPendingSnapshot(t *testing.T) {
@@ -175,5 +162,64 @@ func TestCancelMktDataSkipsPendingSnapshot(t *testing.T) {
 	cancel()
 	if err := <-snap; !errors.Is(err, context.Canceled) {
 		t.Fatalf("snapshot err = %v", err)
+	}
+}
+
+func TestCancelledSnapshotIgnoresLateTicksOnSharedTicker(t *testing.T) {
+	srv := startFake(t)
+	ids := make(chan string, 2)
+	srv.Handle(protocol.MsgReqMktData, func(req []string) [][]byte {
+		ids <- req[2]
+		return nil
+	})
+	ib := connectFake(t, srv)
+	con := aaplE2E()
+	stream, err := ib.ReqMktData(con, "", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := ctx5s(t)
+	nextID := func() string {
+		t.Helper()
+		select {
+		case id := <-ids:
+			return id
+		case <-deadline.Done():
+			t.Fatal("gateway did not receive market data request")
+			return ""
+		}
+	}
+	streamID := nextID()
+	ctx, cancel := context.WithCancel(deadline)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		tickers, err := ib.ReqTickers(ctx, con)
+		if len(tickers) != 1 || tickers[0] != stream {
+			t.Error("snapshot lost the contract's streaming ticker")
+		}
+		done <- err
+	}()
+	snapshotID := nextID()
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("snapshot returned %v", err)
+	}
+	srv.Handle(protocol.MsgReqCurrentTime, func([]string) [][]byte {
+		return [][]byte{
+			fakegw.Msg(protocol.InMsgTickPrice, 6, streamID, 1, 101, 1, 0),
+			fakegw.Msg(protocol.InMsgTickPrice, 6, snapshotID, 1, 99, 1, 0),
+			fakegw.Msg(protocol.InMsgTickSnapshotEnd, 1, snapshotID),
+			fakegw.Msg(protocol.InMsgCurrentTime, 1, 1795753114),
+		}
+	})
+	roundTrip(t, ib)
+	if bid := stream.Snapshot().Bid; bid != 101 {
+		t.Fatalf("stream bid after late snapshot tick = %g, want 101", bid)
+	}
+	ib.CancelMktData(con)
+	roundTrip(t, ib)
+	if req := srv.LastRequest(protocol.MsgCancelMktData); len(req) < 3 || req[2] != streamID {
+		t.Fatalf("cancel of surviving stream = %v, want ID %s", req, streamID)
 	}
 }

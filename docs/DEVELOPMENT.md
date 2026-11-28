@@ -23,13 +23,19 @@ make bench            # benchmarks
 | Kind | Where | What it checks |
 |------|-------|----------------|
 | Wire format (outbound) | `protocol/requests_test.go`, `order_wire_test.go` | Every request and `placeOrder` field-by-field against ib_async's `client.py` layout, incl. server-version branches |
-| Wire format (inbound) | `handlers_test.go`, `order_wire_test.go` | Every handled message decoded from the ib_async `decoder.py` layout (ticks, contract details, bars, account, portfolio, openOrder with all optional blocks, conditions) |
-| Client / connection | `protocol/client_test.go`, `review_fixes_test.go` | Handshake, version checks, disconnect/reconnect, framing limits, panic recovery |
-| Order lifecycle | `order/`, `internal/state/`, `review_fixes_test.go` | Trade status semantics, duplicates, rejects, warnings, concurrency (`-race`) |
-| Risk / journal | `risk/`, `journal/` | Every limit, kill switch, daily loss; write-ahead, crash recovery, replay, reconcile |
-| End to end | `e2e_test.go`, `api_misc_test.go` | Real client against `internal/fakegw` (fake TWS): fills, modify/cancel, brackets, whatIf, reconnect sync, restart recovery |
+| Wire format (inbound) | `ticks_test.go`, `contracts_test.go`, `historical_test.go`, `account_test.go`, `order_wire_test.go` | Every handled message decoded from the ib_async `decoder.py` layout (ticks, contract details, bars, account, portfolio, openOrder with all optional blocks, conditions) |
+| Client / connection | `protocol/client_test.go`, `ib_test.go`, `reconnect_test.go`, `errors_test.go` | Handshake, version checks, disconnect/reconnect, client id fallback, heartbeat, framing limits, panic recovery, error routing |
+| Market data | `market_data_test.go`, `snapshot_test.go`, `subscriptions_test.go` | Requests and cancels, one ticker per contract, snapshots, restoring subscriptions after a reconnect |
+| Order lifecycle | `order/`, `internal/state/`, `orders_test.go`, `fills_test.go`, `brackets_test.go` | Trade status semantics, order identity, duplicates, rejects, warnings, fills and commissions, bracket legs, concurrency (`-race`) |
+| Risk / journal | `risk/`, `journal/`, `hooks_test.go` | Every limit, kill switch, daily loss; write-ahead, crash recovery, replay, reconcile |
+| End to end | `e2e_test.go` | Real client against `internal/fakegw` (fake TWS): fills, modify/cancel, brackets, whatIf, reconnect sync, restart recovery |
 | Fuzz | `protocol/fuzz_test.go` | Decoder/encoder robustness |
 | Live (opt-in) | `integration*_test.go` (`//go:build integration`) | Real Gateway; `IB_E2E_TRADING=1` places paper orders |
+
+Test files in the root package are named after the feature they cover, not
+the review or release that added them: a regression test goes into the file
+of the feature it guards. Shared helpers (the fakegw harness, the mock TWS and
+the message feeders) live in `testutil_test.go`.
 
 Per-package coverage is listed in [STATUS.md](../STATUS.md#test-coverage).
 
