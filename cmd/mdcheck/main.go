@@ -478,11 +478,16 @@ func nyTime(t time.Time) time.Time { return t.In(usequity.NewYork()) }
 // schedule when it retired the OVERNIGHT exchange on 2026-12-06: the week
 // opens Sunday 21:00 ET, outside-RTH trading runs 21:00 ET the evening
 // before through 20:00 ET, and IBKR's own EARLY venue fills the exchanges'
-// 20:00-21:00 ET pause.
+// 20:00-21:00 ET pause between weekdays. Sunday 20:00-21:00 ET counts as
+// weekend: IBKR has not said that EARLY trades before the week opens.
 func usSession(t time.Time) string {
 	ny := nyTime(t)
 	m := ny.Hour()*60 + ny.Minute()
-	if wd := ny.Weekday(); wd == time.Saturday || wd == time.Sunday && ny.Hour() < 20 || wd == time.Friday && ny.Hour() >= 20 {
+	weekOpens := 21 // Sunday hour, New York time
+	if t.Before(usequity.OvernightRetired) {
+		weekOpens = 20 // IBKR's OVERNIGHT exchange opened the week
+	}
+	if wd := ny.Weekday(); wd == time.Saturday || wd == time.Sunday && ny.Hour() < weekOpens || wd == time.Friday && ny.Hour() >= 20 {
 		return "weekend"
 	}
 	if t.Before(usequity.OvernightRetired) {
