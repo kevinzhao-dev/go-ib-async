@@ -81,7 +81,7 @@ func parseFlags(args []string, getenv func(string) string, stderr io.Writer) (*c
 	fs.IntVar(&c.ordersPerMinute, "max-orders-per-minute", 10, "max order submissions and modifications per minute; a bracket counts 3 (0 = off)")
 	fs.Float64Var(&l.PriceCollarPct, "price-collar-pct", 5, "reject limit prices further than this % from the last quote (0 = off)")
 	fs.DurationVar(&l.DuplicateWindow, "duplicate-window", 30*time.Second, "reject an identical new order within this window (0 = off)")
-	fs.Float64Var(&l.MaxDailyLoss, "max-daily-loss", 0, "halt trading once today's realized loss reaches this amount (0 = off)")
+	fs.Float64Var(&l.MaxDailyLoss, "max-daily-loss", 0, "halt trading once the realized loss of the US equity trade date (which rolls at 20:00 ET) reaches this amount (0 = off)")
 	secTypes := fs.String("allowed-sec-types", "STK", "comma-separated security types that may be traded (empty = any)")
 	symbols := fs.String("allowed-symbols", "", "comma-separated symbols that may be traded (empty = any)")
 	blocked := fs.String("blocked-symbols", "", "comma-separated symbols that may never be traded")

@@ -87,6 +87,9 @@ check (`sessions.go`) with what you find:
    at about 21:30 ET: does it work in the overnight session and fill?
 3. **EARLY.** A LMT on `Exchange: "EARLY"` between 20:00 and 21:00 ET, and
    the same with `OutsideRTH` from another client: what does TWS answer?
+   Try EARLY on a Sunday between 20:00 and 21:00 ET too, before the
+   exchanges open: `mdcheck` calls that hour weekend until IBKR says EARLY
+   trades then.
 4. **Trade date.** For fills at about 20:30 and 21:30 ET: the execution
    time in `execDetails`, and which day `ReqExecutions` with a time filter
    and the account's daily P&L put them on (the risk manager books them to

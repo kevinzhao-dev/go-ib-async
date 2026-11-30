@@ -17,9 +17,13 @@ func TestUSSession(t *testing.T) {
 		{time.Date(2026, 12, 1, 3, 0, 0, 0, ny), "overnight session"},
 		{time.Date(2026, 12, 1, 5, 0, 0, 0, ny), "pre-market"},
 		{time.Date(2026, 12, 1, 20, 30, 0, 0, ny), "overnight session"},
-		{time.Date(2026, 12, 4, 20, 0, 0, 0, ny), "weekend"}, // Friday evening
+		{time.Date(2026, 12, 4, 20, 0, 0, 0, ny), "weekend"},            // Friday evening
+		{time.Date(2026, 11, 29, 19, 59, 0, 0, ny), "weekend"},          // Sunday
+		{time.Date(2026, 11, 29, 20, 0, 0, 0, ny), "overnight session"}, // OVERNIGHT opened the week
 		// From the cut-over on.
 		{time.Date(2026, 12, 6, 19, 59, 0, 0, ny), "weekend"}, // Sunday
+		{time.Date(2026, 12, 6, 20, 30, 0, 0, ny), "weekend"}, // no EARLY hour before the week opens
+		{time.Date(2026, 12, 13, 20, 59, 0, 0, ny), "weekend"},
 		{time.Date(2026, 12, 6, 21, 0, 0, 0, ny), "overnight session (outside RTH)"},
 		{time.Date(2026, 12, 7, 3, 59, 0, 0, ny), "overnight session (outside RTH)"},
 		{time.Date(2026, 12, 7, 4, 0, 0, 0, ny), "pre-market"},
