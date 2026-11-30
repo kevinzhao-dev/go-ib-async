@@ -26,7 +26,7 @@ make bench            # benchmarks
 | Wire format (inbound) | `ticks_test.go`, `contracts_test.go`, `historical_test.go`, `account_test.go`, `order_wire_test.go` | Every handled message decoded from the ib_async `decoder.py` layout (ticks, contract details, bars, account, portfolio, openOrder with all optional blocks, conditions) |
 | Client / connection | `protocol/client_test.go`, `ib_test.go`, `reconnect_test.go`, `errors_test.go` | Handshake, version checks, disconnect/reconnect, client id fallback, heartbeat, framing limits, panic recovery, error routing |
 | Market data | `market_data_test.go`, `snapshot_test.go`, `subscriptions_test.go` | Requests and cancels, one ticker per contract, snapshots, restoring subscriptions after a reconnect |
-| Order lifecycle | `order/`, `internal/state/`, `orders_test.go`, `fills_test.go`, `brackets_test.go` | Trade status semantics, order identity, duplicates, rejects, warnings, fills and commissions, bracket legs, concurrency (`-race`) |
+| Order lifecycle | `order/`, `internal/state/`, `orders_test.go`, `fills_test.go`, `brackets_test.go`, `sessions_test.go` | Trade status semantics, order identity, duplicates, rejects, warnings, fills and commissions, bracket legs, US equity session routing, concurrency (`-race`) |
 | Risk / journal | `risk/`, `journal/`, `hooks_test.go` | Every limit, kill switch, daily loss; write-ahead, crash recovery, replay, reconcile |
 | End to end | `e2e_test.go` | Real client against `internal/fakegw` (fake TWS): fills, modify/cancel, brackets, whatIf, reconnect sync, restart recovery |
 | Fuzz | `protocol/fuzz_test.go` | Decoder/encoder robustness |
