@@ -133,7 +133,33 @@ Before anything is sent, the risk manager must accept the order (a rejection
 is a `*risk.Violation`, see `risk.IsViolation`) and the journal must have
 recorded it (fsync'd). Order placement is serialised, so concurrent orders
 cannot race past the limits. `rm.Halt` is a kill switch; `MaxDailyLoss`
-trips it automatically.
+trips it automatically. The daily loss counts per US equity trade date,
+which rolls at 20:00 New York time (weekends count to Monday), not at the
+host's midnight; `risk.WithTradeDate` changes that.
+
+### US equity 23x5 sessions (from 2026-12-06)
+
+IBKR moved US stocks to the exchanges' 23-hour schedule on 2026-12-06. What
+changes for orders sent through this client (protocol v178):
+
+- `OutsideRTH` now lets an order work from 21:00 ET the evening before
+  through 20:00 ET, including the overnight session. A working GTC order
+  with `OutsideRTH` can fill at night, on wide quotes and little liquidity.
+- The OVERNIGHT exchange is gone (resting OVERNIGHT orders were cancelled at
+  02:00 ET on 2026-12-06), and so are the OVT and OND time in force. IBKR
+  does not reject OVERNIGHT orders from clients at API 10.52.01 and below: it
+  redirects them to EARLY, which trades 20:00-21:00 ET only. `PlaceOrder`,
+  `PlaceBracketOrder` and `WhatIfOrder` refuse them with `ErrSessionRouting`;
+  route overnight orders to SMART with `OutsideRTH` instead.
+- EARLY (20:00-21:00 ET, IBKR's own venue during the exchanges' pause) is
+  reached with `Contract.Exchange = "EARLY"`. Such orders must not set
+  `OutsideRTH`; that combination is refused too.
+- `Order.includeEarly` (SMART plus EARLY in one order, IBKR's "EPD") needs
+  API 10.53, whose orders travel as protobuf messages; this client does not
+  speak that protocol, so place a separate EARLY order instead.
+- IBKR books trades from 20:00 ET to the next trade date.
+
+`ibgo.CheckSessionRouting` runs the same routing check on its own.
 
 Read trade state through the locked accessors (`trade.Status()`,
 `trade.StatusSnapshot()`, `trade.FillsSnapshot()`, `trade.FilledQty()`),

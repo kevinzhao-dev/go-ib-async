@@ -25,6 +25,7 @@ import (
 
 	"github.com/kevinzhao-dev/go-ib-async/account"
 	"github.com/kevinzhao-dev/go-ib-async/contract"
+	"github.com/kevinzhao-dev/go-ib-async/internal/usequity"
 	"github.com/kevinzhao-dev/go-ib-async/order"
 )
 
@@ -90,8 +91,10 @@ type Limits struct {
 	// DuplicateWindow rejects a new order identical (contract, side,
 	// quantity, type, prices) to one submitted within this window.
 	DuplicateWindow time.Duration
-	// MaxDailyLoss halts trading once today's realized loss (from commission
-	// reports, net of commissions) reaches this amount (positive number).
+	// MaxDailyLoss halts trading once the trade date's realized loss (from
+	// commission reports, net of commissions) reaches this amount (positive
+	// number). The trade date rolls at 20:00 New York time by default; see
+	// WithTradeDate.
 	MaxDailyLoss float64
 	// AllowedSecTypes / AllowedSymbols restrict what may be traded (empty =
 	// anything). BlockedSymbols always wins.
@@ -130,6 +133,29 @@ func WithClock(now func() time.Time) Option {
 	return func(m *Manager) { m.now = now }
 }
 
+// WithTradeDate sets how a time maps to the trading day that the daily loss
+// limit (MaxDailyLoss, RealizedToday) counts in: realized P&L starts again
+// from zero whenever the returned key changes. The default is
+// USEquityTradeDate. For the host's own calendar day, pass
+//
+//	func(t time.Time) string { return t.Format("2006-01-02") }
+func WithTradeDate(key func(time.Time) string) Option {
+	return func(m *Manager) {
+		if key != nil {
+			m.tradeDate = key
+		}
+	}
+}
+
+// USEquityTradeDate is the default WithTradeDate key: the US equity trade
+// date as YYYY-MM-DD. It is the New York calendar date, moved to the next
+// day from 20:00 New York time (IBKR's trade date boundary, which the 23x5
+// schedule from 2026-12-06 makes the start of the next day's overnight
+// session) and from a weekend to the Monday. Exchange holidays are not
+// considered. Unlike the host's local midnight, it does not reset the loss
+// count in the middle of a US session on a host outside New York.
+func USEquityTradeDate(t time.Time) string { return usequity.TradeDate(t) }
+
 // Manager enforces Limits. It is safe for concurrent use.
 type Manager struct {
 	mu     sync.Mutex
@@ -137,6 +163,8 @@ type Manager struct {
 	state  StateSource
 	price  PriceSource
 	now    func() time.Time
+	// tradeDate keys the realized P&L of the daily loss limit.
+	tradeDate func(time.Time) string
 
 	halted     bool
 	haltReason string
@@ -157,7 +185,7 @@ type recentOrder struct {
 // New creates a Manager. state may be nil if no position/open-order based
 // limit is configured.
 func New(limits Limits, state StateSource, opts ...Option) *Manager {
-	m := &Manager{limits: limits, state: state, now: time.Now, seenExec: map[string]bool{}}
+	m := &Manager{limits: limits, state: state, now: time.Now, tradeDate: USEquityTradeDate, seenExec: map[string]bool{}}
 	for _, o := range opts {
 		o(m)
 	}
@@ -207,11 +235,12 @@ func (m *Manager) Halted() (bool, string) {
 	return m.halted, m.haltReason
 }
 
-// RealizedToday returns today's realized P&L seen via commission reports.
+// RealizedToday returns the realized P&L of the current trade date (see
+// WithTradeDate) seen via commission reports.
 func (m *Manager) RealizedToday() float64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.pnlDay != m.now().Format("2006-01-02") {
+	if m.pnlDay != m.tradeDate(m.now()) {
 		return 0
 	}
 	return m.realizedDay
@@ -233,7 +262,7 @@ func (m *Manager) OnCommissionReport(_ *order.Trade, fill *order.Fill) {
 		}
 		m.seenExec[id] = true
 	}
-	day := m.now().Format("2006-01-02")
+	day := m.tradeDate(m.now())
 	if day != m.pnlDay {
 		m.pnlDay = day
 		m.realizedDay = 0

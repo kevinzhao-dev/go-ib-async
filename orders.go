@@ -297,13 +297,18 @@ func (ib *IB) finalizeTrade(t *order.Trade, status string, filled float64, msg s
 
 // WhatIfOrder asks TWS for the margin and commission impact of an order
 // without placing it. The given order is not modified, and neither the risk
-// manager nor the journal is involved since nothing can execute.
+// manager nor the journal is involved since nothing can execute. An order
+// that PlaceOrder would refuse under CheckSessionRouting is refused here
+// too, so that a preview does not pass where placement fails.
 func (ib *IB) WhatIfOrder(ctx context.Context, con *contract.Contract, ord *order.Order) (*order.OrderState, error) {
 	if con == nil || ord == nil {
 		return nil, errors.New("ibgo: WhatIfOrder needs a contract and an order")
 	}
 	if !ib.client.IsConnected() {
 		return nil, ErrNotConnected
+	}
+	if err := CheckSessionRouting(time.Now(), con, ord); err != nil {
+		return nil, err
 	}
 	wi := *ord // shallow copy: the caller's order stays untouched
 	reqID := ib.client.GetReqID()
@@ -372,6 +377,12 @@ func (ib *IB) PlaceBracketOrder(con *contract.Contract, b *order.BracketOrder) (
 		return nil, ErrNotConnected
 	}
 	names := []string{"parent", "take-profit", "stop-loss"}
+	now := time.Now()
+	for i, leg := range legs {
+		if err := CheckSessionRouting(now, con, leg); err != nil {
+			return nil, fmt.Errorf("ibgo: bracket %s leg: %w", names[i], err)
+		}
+	}
 	for i, leg := range legs {
 		existing, err := ib.tradeForWrite(ib.ClientID(), leg)
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -125,7 +126,7 @@ type previewArgs struct {
 	LimitPrice      float64      `json:"limit_price,omitempty" desc:"Limit price (LMT, STP LMT, bracket entry)."`
 	StopPrice       float64      `json:"stop_price,omitempty" desc:"Stop trigger price (STP, STP LMT)."`
 	TIF             string       `json:"tif,omitempty" enum:"DAY,GTC,IOC" desc:"Time in force (default DAY)."`
-	OutsideRTH      bool         `json:"outside_rth,omitempty" desc:"Allow the order to work outside regular trading hours."`
+	OutsideRTH      bool         `json:"outside_rth,omitempty" desc:"Allow the order to work outside regular trading hours (09:30-16:00 ET). From 2026-12-06 (IBKR 23x5) this covers 21:00 ET the evening before through 20:00 ET, including the thin overnight session. Not allowed with exchange EARLY."`
 	Account         string       `json:"account,omitempty" desc:"Account id; required when several accounts are managed."`
 	TakeProfitPrice float64      `json:"take_profit_price,omitempty" desc:"Bracket: limit price of the profit-taking exit. Needs stop_loss_price and a LMT entry."`
 	StopLossPrice   float64      `json:"stop_loss_price,omitempty" desc:"Bracket: stop price of the protective exit. Needs take_profit_price."`
@@ -177,6 +178,12 @@ func (s *Server) previewOrder(ctx context.Context, a previewArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
+	for i := range p.orders {
+		if err := ibgo.CheckSessionRouting(now, p.con, &p.orders[i]); err != nil {
+			return nil, err
+		}
+	}
 
 	res := previewResult{
 		Kind:          p.kind,
@@ -214,6 +221,9 @@ func (s *Server) previewOrder(ctx context.Context, a previewArgs) (any, error) {
 		res.EstimatedNotional = &n
 	}
 	res.Warnings = append(res.Warnings, s.policyWarnings(p)...)
+	if slices.ContainsFunc(p.orders, func(o order.Order) bool { return o.OutsideRTH }) {
+		res.Warnings = append(res.Warnings, outsideRTHWarning(now))
+	}
 
 	switch {
 	case p.kind == kindModify:
@@ -521,6 +531,16 @@ func (s *Server) notional(con *contract.Contract, o *order.Order) (float64, bool
 		mult = m
 	}
 	return math.Abs(o.TotalQuantity * px * mult), true
+}
+
+// outsideRTHWarning says when an outside_rth order can work. From the 23x5
+// cut-over that includes the overnight session, so a working GTC order can
+// fill at night on wide quotes.
+func outsideRTHWarning(now time.Time) string {
+	if now.Before(ibgo.OvernightRetired) {
+		return "outside_rth: the order can also work outside 09:30-16:00 ET; from 2026-12-06 (IBKR 23x5) that includes the overnight session from 21:00 ET the evening before, where quotes are wide and liquidity is thin, so a working GTC order can fill there"
+	}
+	return "outside_rth: the order can work from 21:00 ET the evening before through 20:00 ET, including the overnight session, where quotes are wide and liquidity is thin"
 }
 
 // policyWarnings flags what the risk manager will reject, so the agent

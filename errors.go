@@ -38,6 +38,11 @@ var (
 	// ErrUseWhatIfOrder is returned by PlaceOrder for orders with WhatIf set.
 	ErrUseWhatIfOrder = errors.New("ibgo: order has WhatIf set; use WhatIfOrder")
 
+	// ErrSessionRouting is matched (errors.Is) by orders refused because
+	// IBKR's US equity session schedule makes their routing unsafe (see
+	// CheckSessionRouting). Nothing was sent.
+	ErrSessionRouting = errors.New("ibgo: order routing does not fit the US equity session schedule")
+
 	// ErrReadOnlyAPI is matched (errors.Is) by errors caused by the
 	// "Read-Only API" setting of TWS/Gateway. In that mode TWS rejects
 	// orders, reqOpenOrders and reqCompletedOrders; reqAllOpenOrders,

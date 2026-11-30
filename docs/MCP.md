@@ -114,6 +114,12 @@ on a LMT entry) and modifications (`modify_order_id` with a new `quantity`,
 preview id, so the agent cannot change an order between the preview the user
 saw and what is sent.
 
+`outside_rth` follows IBKR's 23x5 schedule from 2026-12-06: the order can
+work from 21:00 ET the evening before through 20:00 ET, including the thin
+overnight session, and the preview warns about it. `preview_order` refuses
+contracts on the retired OVERNIGHT exchange and `outside_rth` on the EARLY
+exchange (see [GUIDE.md](GUIDE.md#us-equity-23x5-sessions-from-2026-12-06)).
+
 ## Safety model
 
 Each layer works on its own; none relies on the model following its
@@ -240,8 +246,9 @@ implementation (`syncGate`).
 ## Limitations
 
 - Snapshots only: no streaming subscriptions, MCP resources or prompts.
-- The halt state and today's realized P&L live in memory; a restart clears
-  them (a human restart is also how trading resumes).
+- The halt state and the trade date's realized P&L live in memory; a restart
+  clears them (a human restart is also how trading resumes). The trade date
+  rolls at 20:00 New York time.
 - What-if is not available for modifications, and a bracket's what-if only
   covers the entry.
 - The price collar and market-order notional use the last quote the server
